@@ -91,12 +91,15 @@ New plugins must implement `MCPPlugin` (or `DataPlugin` for data sources). Place
 
 ## Configuration
 
-`config.yaml` is TRACKED in this fork (unlike the other forks) and is the source of truth the deploy packages. Enable exactly one plugin. For Lambda, config is serialized to the `OPENCONTEXT_CONFIG` env var by Terraform, which AWS caps at 4KB total — `tests/test_config_validation.py::TestEnvVarBudget` keeps 512 bytes of headroom, so keep the `instructions` block short (or move to a packaged config file like the other forks if it must grow). `aws.lambda_timeout` in config OVERRIDES the tfvars value (main.tf reads config first); a test pins the two equal. `terraform/aws/config.yaml` is a gitignored build artifact that `deploy.sh` overwrites — a bare `terraform plan` in that directory reads the stale copy.
+`config.yaml` is TRACKED in this fork (unlike the other forks) and is the source of truth the deploy packages. Enable exactly one plugin. For Lambda, config is serialized to the `OPENCONTEXT_CONFIG` env var by Terraform, which AWS caps at 4KB total — `tests/test_deployment_config.py::TestEnvVarBudget` keeps 512 bytes of headroom, so keep the `instructions` block short (or move to a packaged config file like the other forks if it must grow). `aws.lambda_timeout` in config OVERRIDES the tfvars value (main.tf reads config first); `TestTimeoutLadder` in the same file pins the two equal and keeps plugin < Lambda < 29s. `terraform/aws/config.yaml` is a gitignored build artifact that `deploy.sh` overwrites — a bare `terraform plan` in that directory reads the stale copy.
 
 ## MCP conformance invariants
 
-These are contracts, not preferences — each is enforced by a test. If you change
-the behaviour, change the test deliberately rather than deleting it.
+These are contracts, not preferences — each is enforced by a test. The protocol and
+transport tests live in `opencontext-core` (its `tests/`), because that is where the
+behaviour is; this repo tests the plugin, the tool metadata, caller-error logging,
+the core pin and its own config. If you change the behaviour, change the test
+deliberately rather than deleting it.
 
 - **Protocol negotiation is dual-era.** `MCPServer.SUPPORTED_PROTOCOL_VERSIONS` is
   `MODERN_PROTOCOL_VERSIONS` (2026-07-28) + `LEGACY_PROTOCOL_VERSIONS`
@@ -112,7 +115,7 @@ the behaviour, change the test deliberately rather than deleting it.
   request id echoed (null for a notification or an unparseable body). `initialize`
   itself is exempt from that header check, or a client naming an unsupported
   revision could never reach the handshake that would settle on a supported one.
-- **Modern-era rules** (spec 2026-07-28, tested in `tests/test_modern_protocol.py`):
+- **Modern-era rules** (spec 2026-07-28, tested in opencontext-core's `tests/test_modern_protocol.py`):
   `_meta.protocolVersion` and `_meta.clientCapabilities` are required (`-32602`,
   HTTP 400 when missing); a version not in `MODERN_PROTOCOL_VERSIONS` — including
   our own legacy ones — is `-32022`/400; `server/discover`, `tools/list` and
@@ -157,14 +160,14 @@ the behaviour, change the test deliberately rather than deleting it.
   `mcp-method`, `mcp-name`.
 - **Local dev runs prod's handler.** `scripts/local_server.py` adapts aiohttp onto
   `UniversalHTTPHandler`, so the checks above are exercised locally. `tests/conftest.py`
-  restores the handler's warm-start globals around every test (guarded by
-  `tests/test_global_state_isolation.py`).
+  restores the handler's and the Lambda adapter's warm-start globals around every test
+  (the core guards its own copy with `tests/test_global_state_isolation.py`).
 
 ## CI
 
 `.github/workflows/ci.yml` runs on push to main/develop and on every PR:
 
-- **Lint & test (Python 3.11, the Lambda runtime)** — `ruff check` (incl. `scripts/`),
+- **Lint & test (Python 3.14, the Lambda runtime)** — `ruff check` (incl. `scripts/`),
   `ruff format --check` with no exclusions, a config-validation step that asserts the
   timeout ladder (plugin < lambda < API Gateway's hard 29s), then the full pytest
   suite with coverage. Ruff is pinned to 0.15.11 everywhere.

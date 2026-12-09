@@ -63,9 +63,9 @@ jobs:
           assert plugin_timeout < lambda_timeout, f'plugin timeout {plugin_timeout} >= lambda {lambda_timeout}'
           "
 
-      # Runs the MCP conformance suite (tests/test_mcp_conformance.py,
-      # tests/test_http_transport_conformance.py, tests/test_caller_error_logging.py)
-      # alongside the plugin tests. Coverage is reported, not enforced.
+      # Plugin, tool-metadata, caller-error-logging, core-pin and
+      # deployment-config tests. The MCP conformance suite runs in
+      # opencontext-core's own CI. Coverage is reported, not enforced.
       - name: Pytest
         run: |
           pytest tests/ -q -n auto \
