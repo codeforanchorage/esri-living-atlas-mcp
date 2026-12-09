@@ -21,7 +21,9 @@ problem rather than the one instance of it.
 
 import pytest
 
+from core import logging_utils
 from server import http_handler
+from server.adapters import aws_lambda
 
 _HANDLER_GLOBALS = ("_plugin_manager", "_mcp_server", "_config")
 
@@ -34,8 +36,15 @@ def restore_http_handler_globals():
     test regardless of file or execution order.
     """
     saved = {name: getattr(http_handler, name) for name in _HANDLER_GLOBALS}
+    # Since opencontext-core 1.5.0 the Lambda adapter also keeps its handler
+    # and one event loop for the life of the process, and the log-value cap
+    # is module state set from the config.
+    saved_lambda = (aws_lambda._handler, aws_lambda._loop)
+    saved_log_limit = logging_utils._log_value_max_bytes
     try:
         yield
     finally:
         for name, value in saved.items():
             setattr(http_handler, name, value)
+        aws_lambda._handler, aws_lambda._loop = saved_lambda
+        logging_utils._log_value_max_bytes = saved_log_limit

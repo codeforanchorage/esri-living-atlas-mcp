@@ -83,6 +83,8 @@ Claude (stdio) → Go client (client/) or stdio_bridge.py → HTTP POST /mcp
 
 **Plugins** (`plugins/`): `arcgis`, `living_atlas`. This fork keeps only what it runs or imports; the generic `ckan`, `arcgis` and `socrata` plugins of upstream OpenContext that it did not use were deleted (they remain in [CityOfBoston/OpenContext](https://github.com/CityOfBoston/OpenContext)). A plugin implements `MCPPlugin` (or `DataPlugin` with `search_datasets`, `get_dataset`, `query_data`). Custom plugins go in `custom_plugins/` and are auto-discovered.
 
+**A plugin lives as long as its warm Lambda container** (opencontext-core ≥ 1.5.0): the adapter keeps one event loop, the plugin manager, the plugin and its `httpx` client between invocations, so `initialize()` runs once per container, not once per request. State on `self` persists across requests — give it a TTL (as the caches have) or reset it — and the reused client depends on `_get_json`'s single retry to survive a connection that went stale while the container was frozen. `server_reuse_across_invocations: false` in `config.yaml` restores the per-request rebuild. Request logs carry `request_bytes` / `response_bytes`, not the bodies; a `jsonrpc_*` value over 8 KB is logged as a summary.
+
 ## Plugin Development
 
 New plugins must implement `MCPPlugin` (or `DataPlugin` for data sources). Place in `custom_plugins/<name>/plugin.py`. The class must define `plugin_name`, `plugin_type`, `plugin_version` and implement `initialize()`, `shutdown()`, `get_tools()`, `execute_tool()`, `health_check()`. Tool names are auto-prefixed — return bare names from `get_tools()`.
